@@ -104,6 +104,8 @@ uniquement).
 | `peabot proxy-build` / `peabot proxy-validate` | Construit le proxy EUR des ETF (`data/proxy.sqlite`) / le compare aux vraies barres |
 | `peabot open-effect [--config config/open_drift.yaml]` | Étude statistique de l'effet d'ouverture US (indicateurs, walk-forward, coûts) |
 | `... backtest / walkforward / sensitivity --proxy` | Mêmes commandes sur le proxy long (16 ans) |
+| `peabot daily-download` / `peabot daily-study` | Historiques journaliers longs / étude des stratégies à faible fréquence |
+| `peabot daily-signal [--symbol PUST.PA]` | État du filtre momentum 12 mois et de la moyenne 200 jours (information seulement) |
 
 Options globales (avant ou après la sous-commande) : `--config`, `--log-level`, `--no-log-file`.
 Logs : console lisible + `logs/peabot.jsonl` (JSON lines).
@@ -329,6 +331,26 @@ tests/                       pytest (calendrier, données, coûts, risque, backt
 ```
 
 ## Résultats actuels (novembre 2026)
+
+### Stratégies à faible fréquence (journalières), jusqu'à 76 ans d'historique
+
+Étude complète : [`docs/results/daily-strategies/`](docs/results/daily-strategies/README.md)
+(`peabot daily-download` puis `peabot daily-study`). Six règles classiques et publiées
+(buy & hold, filtre 200 jours, momentum 12 mois, croisement 50/200, achat sur repli RSI(2),
+rotation dual momentum Nasdaq/S&P), pré-enregistrées, testées nettes de tes frais sur les ETF
+réels (2014 →), le Nasdaq-100 et le S&P 500 en euros (2003 →) et en dollars (1985 → / 1950 →).
+
+* **0 combinaison sur 38 ne bat le buy & hold en rendement.** Sur les vrais ETF 2014 → 2026 :
+  PUST conservé +19,8 %/an ; meilleure alternative (momentum 12 mois) +13,5 %/an.
+* Les filtres de tendance **divisent environ par deux la pire chute** (Nasdaq-100 1985 → 2026 :
+  −82 % → −46 % avec le momentum 12 mois, pour 14,0 %/an au lieu de 15,1 %).
+* Achat sur repli et rotations fréquentes : détruits par les frais.
+
+**Conclusion : la stratégie qui a le mieux marché est d'acheter l'ETF et de le garder**, idéalement
+par versements réguliers (frais d'achat payés une fois, aucune taxe en PEA). Pour qui veut une
+protection contre les krachs, le **momentum 12 mois vérifié une fois par mois** est le seul filtre
+raisonnable (`peabot daily-signal` affiche son état, sans passer d'ordre). Rien ne garantit que le
+passé se répète.
 
 ### Sur 16 ans (2010 → 2026, proxy HistData 1 min, > 1 000 trades)
 

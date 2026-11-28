@@ -112,7 +112,9 @@ class Recorder:
         self.backoff = backoff_seconds
         self.sleep = sleep
 
-    def _fetch_with_retry(self, symbol: str, start: datetime, end: datetime) -> tuple[pd.DataFrame, int]:
+    def _fetch_with_retry(
+        self, symbol: str, start: datetime, end: datetime
+    ) -> tuple[pd.DataFrame, int]:
         last_exc: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             try:
@@ -129,8 +131,10 @@ class Recorder:
 
     def run(self, now: datetime) -> RecordReport:
         end = now
-        start = (now - timedelta(days=self.lookback_days)).astimezone(PARIS).replace(
-            hour=0, minute=0, second=0, microsecond=0
+        start = (
+            (now - timedelta(days=self.lookback_days))
+            .astimezone(PARIS)
+            .replace(hour=0, minute=0, second=0, microsecond=0)
         )
         results: list[SymbolResult] = []
         for sym in self.symbols:

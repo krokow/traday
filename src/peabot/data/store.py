@@ -115,7 +115,15 @@ class BarStore:
         with self._tx() as c:
             c.execute(
                 "INSERT INTO recorder_runs VALUES (?,?,?,?,?,?,?)",
-                (datetime.now(UTC).isoformat(), symbol, interval, status, n_bars, attempts, message),
+                (
+                    datetime.now(UTC).isoformat(),
+                    symbol,
+                    interval,
+                    status,
+                    n_bars,
+                    attempts,
+                    message,
+                ),
             )
 
     def runs(self, limit: int = 20) -> list[tuple[object, ...]]:

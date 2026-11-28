@@ -17,8 +17,14 @@ log = logging.getLogger(__name__)
 
 
 # Étendue maximale d'une requête Yahoo par intervalle (constatée : 8 jours en 1 min).
-MAX_SPAN = {"1m": timedelta(days=7), "2m": timedelta(days=55), "5m": timedelta(days=55),
-            "15m": timedelta(days=55), "30m": timedelta(days=55), "1h": timedelta(days=700)}
+MAX_SPAN = {
+    "1m": timedelta(days=7),
+    "2m": timedelta(days=55),
+    "5m": timedelta(days=55),
+    "15m": timedelta(days=55),
+    "30m": timedelta(days=55),
+    "1h": timedelta(days=700),
+}
 
 
 class YahooProvider:

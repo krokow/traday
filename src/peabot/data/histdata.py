@@ -54,8 +54,14 @@ def download_zip(pair: str, period: str, http: Callable[..., bytes] = _http) -> 
     m = re.search(r'name="tk" id="tk" value="([0-9a-f]+)"', html)
     if not m:
         raise RuntimeError(f"jeton introuvable pour {pair} {period} (fichier inexistant ?)")
-    form = {"tk": m.group(1), "date": period[:4], "datemonth": period, "platform": "ASCII",
-            "timeframe": "M1", "fxpair": pair}
+    form = {
+        "tk": m.group(1),
+        "date": period[:4],
+        "datemonth": period,
+        "platform": "ASCII",
+        "timeframe": "M1",
+        "fxpair": pair,
+    }
     data = http(f"{SITE}/get.php", form, url)
     if not data.startswith(b"PK"):
         raise RuntimeError(f"réponse inattendue pour {pair} {period}")
@@ -67,7 +73,9 @@ def parse_zip(data: bytes) -> pd.DataFrame:
         name = next(n for n in z.namelist() if n.lower().endswith(".csv"))
         raw = z.read(name)
     df = pd.read_csv(
-        io.BytesIO(raw), sep=";", header=None,
+        io.BytesIO(raw),
+        sep=";",
+        header=None,
         names=["dt", "open", "high", "low", "close", "volume"],
         dtype={"dt": str},
     )
@@ -81,8 +89,13 @@ def parse_zip(data: bytes) -> pd.DataFrame:
 
 
 class HistDataCache:
-    def __init__(self, root: str | Path, http: Callable[..., bytes] = _http, pause: float = 2.0,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+    def __init__(
+        self,
+        root: str | Path,
+        http: Callable[..., bytes] = _http,
+        pause: float = 2.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.root = Path(root)
         self.http = http
         self.pause = pause
@@ -104,7 +117,9 @@ class HistDataCache:
             try:
                 data = download_zip(pair, period, self.http)
             except Exception as exc:
-                log.warning("histdata échec", extra={"pair": pair, "period": period, "err": str(exc)})
+                log.warning(
+                    "histdata échec", extra={"pair": pair, "period": period, "err": str(exc)}
+                )
                 self.sleep(5.0 * (attempt + 1))
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)

@@ -507,6 +507,41 @@ def cmd_open_effect(cfg: AppConfig, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_daily_download(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.research.daily_report import download_daily
+
+    for k, n in download_daily(args.folder).items():
+        print(f"{k}: {n} jours")
+    return 0
+
+
+def cmd_daily_study(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.research.daily_report import study, study_report
+
+    df = study(cfg, args.folder)
+    _emit(study_report(df, cfg.fees.profile), args.out)
+    return 0
+
+
+def cmd_daily_signal(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.research.daily_report import daily_signal
+
+    s = daily_signal(args.folder, args.symbol)
+    mom = "n/a" if s.momentum_12m is None else f"{s.momentum_12m:+.1%}"
+    print(f"{s.symbol} — dernière clôture {s.date} : {s.close:.2f} €")
+    print(
+        f"  Momentum 12 mois (fin du dernier mois terminé) : {mom} -> "
+        + ("RESTER / ÊTRE INVESTI" if s.momentum_invested else "RESTER / PASSER EN CASH")
+    )
+    sma = "n/a" if s.sma200 is None else f"{s.sma200:.2f} €"
+    print(
+        f"  Moyenne 200 jours : {sma} (cours {'au-dessus' if s.above_sma200 else 'en dessous'})"
+        " — information seulement"
+    )
+    print("  Aucun ordre n'est passé. Règle à appliquer à la main, une fois par mois au plus.")
+    return 0
+
+
 # --- parseur -------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -609,6 +644,15 @@ def build_parser() -> argparse.ArgumentParser:
     oe.add_argument("--cost-bps", type=float, nargs="*", help="coûts aller-retour à tester (pb)")
     oe.add_argument("--out")
 
+    dd = sub.add_parser("daily-download", help="historiques journaliers longs (Yahoo)")
+    dd.add_argument("--folder", default="data/daily")
+    dst = sub.add_parser("daily-study", help="étude des stratégies à faible fréquence")
+    dst.add_argument("--folder", default="data/daily")
+    dst.add_argument("--out")
+    dsg = sub.add_parser("daily-signal", help="état du filtre momentum 12 mois (information)")
+    dsg.add_argument("--folder", default="data/daily")
+    dsg.add_argument("--symbol", default="PUST.PA")
+
     sc = sub.add_parser("schedule", help="boucle permanente : séance quotidienne + enregistrement")
     sc.add_argument("--mode", choices=[m.value for m in Mode])
     sc.add_argument("--no-record", action="store_true")
@@ -636,6 +680,9 @@ COMMANDS = {
     "proxy-build": cmd_proxy_build,
     "proxy-validate": cmd_proxy_validate,
     "open-effect": cmd_open_effect,
+    "daily-download": cmd_daily_download,
+    "daily-study": cmd_daily_study,
+    "daily-signal": cmd_daily_signal,
 }
 
 

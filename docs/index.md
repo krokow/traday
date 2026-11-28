@@ -3,6 +3,7 @@
 * [README (installation, commandes, limites)](../README.md)
 * [Étape 0 : constats sur les données Yahoo](step0_data_findings.md)
 * [Ajouter un vrai courtier (guide)](adding_a_broker.md)
+* **Stratégies à faible fréquence (jusqu'à 76 ans)** : [étude](results/daily-strategies/README.md)
 * **Résultats sur 16 ans (2010 → 2026, > 1 000 trades)** : [synthèse](results/long-2010-2026/README.md)
 * Résultats sur données réelles (novembre 2026) :
   [backtest](results/2026-11/backtest_real.md) ·
