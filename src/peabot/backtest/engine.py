@@ -54,12 +54,13 @@ def run_backtest(
     interval: str | None = None,
     keep_events: bool = True,
     on_day: Callable[[DayResult], None] | None = None,
+    vix: pd.Series | None = None,
 ) -> BacktestResult:
     interval = interval or cfg.backtest.interval
     step = interval_to_timedelta(interval)
     cal = TradingCalendar(cfg.calendar, cfg.window)
     costs = costs or CostModel(cfg.fees, cfg.instruments)
-    strategy = strategy or build_strategy(cfg.strategy)
+    strategy = strategy or build_strategy(cfg.strategy, vix=vix)
     initial = money(Decimal(str(cfg.risk.initial_capital)))
     broker = PaperBroker(cfg.whitelist, costs, initial)
     risk = RiskEngine(cfg.risk, cfg.whitelist, costs, 0.0, use_kill_file=False)

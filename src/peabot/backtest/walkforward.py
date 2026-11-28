@@ -62,6 +62,7 @@ def walk_forward(
     test_days: int | None = None,
     grid: dict[str, list[Any]] | None = None,
     interval: str | None = None,
+    vix: pd.Series | None = None,
 ) -> WalkForwardResult:
     tr = train_days or cfg.walkforward.train_days
     te = test_days or cfg.walkforward.test_days
@@ -95,7 +96,12 @@ def walk_forward(
                 best = (score, k, params)
         assert best is not None
         test_res: BacktestResult = run_backtest(
-            _with_params(cfg, best[2]), bars, days=test, interval=interval, keep_events=False
+            _with_params(cfg, best[2]),
+            bars,
+            days=test,
+            interval=interval,
+            keep_events=False,
+            vix=vix,
         )
         windows.append(WFWindow(train, test, best[2], best[0], test_res.metrics))
         oos_trades.extend(test_res.trades)
@@ -127,6 +133,7 @@ def sensitivity(
     spreads_bps: tuple[float, ...] = (0.0, 2.0, 5.0, 10.0, 20.0),
     days: list[date] | None = None,
     interval: str | None = None,
+    vix: pd.Series | None = None,
 ) -> list[SensitivityRow]:
     rows: list[SensitivityRow] = []
     # le spread supposé doit rester sous le seuil de refus, sinon aucun trade n'est possible

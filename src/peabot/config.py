@@ -30,13 +30,16 @@ class CalendarConfig(_Strict):
 
 class WindowConfig(_Strict):
     activity_start_offset_minutes: int = Field(15, ge=0, le=240)
-    trading_start_offset_minutes: int = Field(0, ge=0, le=120)
+    # négatif = entrées autorisées AVANT l'ouverture US (stratégie open_drift)
+    trading_start_offset_minutes: int = Field(0, ge=-120, le=120)
     entry_cutoff: time = time(17, 20)
     force_exit: time = time(17, 25)
     exchange_close_buffer_minutes: int = Field(5, ge=0, le=60)
 
     @model_validator(mode="after")
     def _order(self) -> WindowConfig:
+        if -self.trading_start_offset_minutes > self.activity_start_offset_minutes:
+            raise ValueError("le début d'activité doit précéder le début du trading")
         if self.entry_cutoff >= self.force_exit:
             raise ValueError("entry_cutoff doit précéder force_exit")
         return self
@@ -62,6 +65,9 @@ class FeeSchedule(_Strict):
     fixed: float = Field(0.0, ge=0)
     pct: float = Field(0.0, ge=0, le=0.05)
     min_fee: float = Field(0.0, ge=0)
+    # palier forfaitaire : montant <= flat_up_to -> flat_fee (ex. 1,99 € jusqu'à 500 €)
+    flat_up_to: float | None = Field(None, gt=0)
+    flat_fee: float = Field(0.0, ge=0)
 
 
 class FeeProfile(_Strict):
@@ -126,6 +132,9 @@ class WalkForwardConfig(_Strict):
 
 class PathsConfig(_Strict):
     db: str = "data/peabot.sqlite"
+    proxy_db: str = "data/proxy.sqlite"  # proxy long (HistData) : 2010 → aujourd'hui
+    histdata: str = "data/histdata"
+    vix_csv: str = "data/vix_daily.csv"
     logs: str = "logs"
     state: str = "state"
     reports: str = "reports"
@@ -183,7 +192,23 @@ def _deep_merge(base: dict[str, Any], upd: dict[str, Any]) -> None:
             base[k] = v
 
 
+def _load_raw(path: Path, depth: int = 0) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as fh:
+        raw: dict[str, Any] = yaml.safe_load(fh) or {}
+    base = raw.pop("extends", None)
+    if base is None:
+        return raw
+    if depth > 5:
+        raise ValueError("chaîne « extends » trop longue")
+    merged = _load_raw(path.parent / base, depth + 1)
+    _deep_merge(merged, raw)
+    # les paramètres de stratégie et la grille sont propres à chaque stratégie : remplacés, pas fusionnés
+    for section, key in (("strategy", "params"), ("walkforward", "grid")):
+        if key in raw.get(section, {}):
+            merged[section][key] = raw[section][key]
+    return merged
+
+
 def load_config(path: str | Path = "config/default.yaml") -> AppConfig:
-    with Path(path).open(encoding="utf-8") as fh:
-        raw = yaml.safe_load(fh) or {}
-    return AppConfig.model_validate(raw)
+    """Charge une config YAML ; ``extends: autre.yaml`` hérite d'une config (fusion profonde)."""
+    return AppConfig.model_validate(_load_raw(Path(path)))

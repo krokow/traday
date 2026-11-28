@@ -11,4 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def cfg() -> AppConfig:
-    return load_config(ROOT / "config" / "default.yaml")
+    # tests figés sur PSP5 + profil « découverte » (indépendants des choix par défaut de la config)
+    return load_config(ROOT / "config" / "default.yaml").with_updates(
+        strategy={"symbols": ["PSP5.PA"]}, fees={"profile": "decouverte"}
+    )

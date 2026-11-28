@@ -105,3 +105,13 @@ def test_fee_multiplier_and_round_trip(cfg: AppConfig) -> None:
     free = CostModel(cfg.fees, cfg.instruments, fee_multiplier=0.0, spread_bps=0, slippage_bps=0)
     assert free.round_trip_cost("PSP5.PA", Decimal("58"), 10) == 0
     assert base.round_trip_cost("PSP5.PA", Decimal("58"), 10) > 0
+
+
+def test_user_profile_buy_pct_sell_flat_then_pct(cfg: AppConfig) -> None:
+    m = model(cfg, profile="utilisateur")
+    assert m.commission("PUST.PA", Side.BUY, Decimal("1000")) == Decimal("3.00")  # 0,30 %
+    assert m.commission("PUST.PA", Side.SELL, Decimal("450")) == Decimal("1.99")  # forfait <= 500 €
+    assert m.commission("PUST.PA", Side.SELL, Decimal("500")) == Decimal("1.99")
+    assert m.commission("PUST.PA", Side.SELL, Decimal("2000")) == Decimal("10.00")  # 0,50 %
+    # sous 398 €, le forfait dépasserait 0,5 % : le plafond légal PEA (À VÉRIFIER) s'applique
+    assert m.commission("PUST.PA", Side.SELL, Decimal("300")) == Decimal("1.50")

@@ -100,6 +100,10 @@ uniquement).
 | `peabot kill` / `peabot unkill` | Active / désactive le kill switch (fichier `KILL`) |
 | `peabot report [--day D] [--mode paper]` | Rapport quotidien depuis le journal |
 | `peabot schedule [--mode paper]` | Boucle permanente : séance chaque jour ouvré + enregistrement après clôture |
+| `peabot histdata-download` | Historique 1 min gratuit HistData (S&P 500, Nasdaq-100, EUR/USD, 2010 →) + VIX journalier |
+| `peabot proxy-build` / `peabot proxy-validate` | Construit le proxy EUR des ETF (`data/proxy.sqlite`) / le compare aux vraies barres |
+| `peabot open-effect [--config config/open_drift.yaml]` | Étude statistique de l'effet d'ouverture US (indicateurs, walk-forward, coûts) |
+| `... backtest / walkforward / sensitivity --proxy` | Mêmes commandes sur le proxy long (16 ans) |
 
 Options globales (avant ou après la sous-commande) : `--config`, `--log-level`, `--no-log-file`.
 Logs : console lisible + `logs/peabot.jsonl` (JSON lines).
@@ -117,6 +121,7 @@ Sections : `mode`, `calendar`, `window`, `data`, `instruments`, `fees`, `risk`, 
 
 | Paramètre | Valeur par défaut | Où vérifier |
 |---|---|---|
+| `fees.profiles.utilisateur` (profil par défaut) : achat 0,30 % ; vente 1,99 € jusqu'à 500 € puis 0,50 % | **communiqué par l'utilisateur** (PUST, 28/11/2026) | Avis d'opéré BoursoBank |
 | `fees.profiles.decouverte` : 1,99 € minimum + 0,60 % | **À VÉRIFIER** | Brochure tarifaire BoursoBank |
 | `fees.profiles.boursomarkets` : achat partenaire 0 €, vente au barème | **À VÉRIFIER** (conditions, montant minimum `partner_min_order_amount`) | Brochure tarifaire / offre BoursoMarkets |
 | `fees.pea_legal_cap_pct` : 0,5 % | **À VÉRIFIER** | Réglementation des frais PEA (ordres en ligne) |
@@ -124,10 +129,11 @@ Sections : `mode`, `calendar`, `window`, `data`, `instruments`, `fees`, `risk`, 
 | ISIN `FR0011871128` (PSP5), `FR0011871110` (PUST), `FR0011550185` (ESE) | **À VÉRIFIER** | Fiches émetteur (Amundi, BNP Paribas AM) / Euronext |
 | `pea_eligible`, `boursomarkets_partner` de chaque instrument | **À VÉRIFIER** | Fiche produit, liste partenaires BoursoBank |
 
-Modèle de courtage : `frais = max(minimum, fixe + % × montant)`, puis **plafonné** à
+Modèle de courtage : forfait `flat_fee` si le montant est inférieur ou égal à `flat_up_to`, sinon
+`frais = max(minimum, fixe + % × montant)` ; le tout **plafonné** à
 `pea_legal_cap_pct × montant`. Exemple : un ordre de 99 € au tarif « 1,99 € minimum » paie 0,49 €.
-Avec le barème par défaut, le plafond de 0,5 % s'applique presque toujours : **un aller-retour coûte
-environ 1 % du montant**, ce qui rend l'intraday très difficile (voir résultats).
+Avec le barème utilisateur, **un aller-retour coûte environ 0,8 % du montant** (0,30 % + 0,50 %),
+plus ~0,09 % de spread et de slippage. C'est ce qui condamne l'intraday (voir résultats).
 
 Secrets : aucun n'est nécessaire. Un futur broker lirait les siens **uniquement** via variables
 d'environnement (`.env`, ignoré par git, modèle dans `.env.example`).
@@ -192,6 +198,13 @@ Constats détaillés et datés : [`docs/step0_data_findings.md`](docs/step0_data
 * Cotations de Paris **retardées d'environ 15 min** (`exchangeDataDelayedBy=15`), à confirmer en
   séance avec `peabot probe`.
 * Pas de bid/ask (renvoyés à 0) : le spread est un **paramètre**, pas une mesure.
+* **Historique long (proxy)** : pour dépasser ces 30 jours, `peabot histdata-download` récupère le
+  1 min gratuit de HistData.com depuis 2010 (S&P 500, Nasdaq-100, EUR/USD), et `peabot proxy-build`
+  reconstruit un prix EUR des ETF (`indice / EURUSD`, mis à l'échelle). Fuseau HistData (UTC−5 fixe)
+  vérifié : le pic de volatilité tombe à 9h30 New York, été comme hiver. Ce n'est **pas** le prix réel
+  de l'ETF à Paris, mais sur les séances communes le mouvement 15h25 → 15h45 a une corrélation de
+  0,999 avec l'ETF réel (`peabot proxy-validate`). Dukascopy, essayé d'abord, limite trop fort le
+  débit (HTTP 429) pour être utilisable.
 * Les minutes sans transaction n'ont pas de barre : 0 à 28 minutes manquantes par jour observées
   dans la fenêtre. L'enregistreur les signale (couverture par jour) ; la stratégie exige une
   couverture minimale de la plage d'ouverture.
@@ -210,6 +223,16 @@ Constats détaillés et datés : [`docs/step0_data_findings.md`](docs/step0_data
 
 Aucune promesse de rentabilité. Pour ajouter une stratégie : implémenter `start_day` / `on_bar`
 renvoyant des `Signal`, l'enregistrer dans `registry.py`. Rien d'autre ne change.
+
+### Stratégie « open drift » (achat avant l'ouverture US)
+
+`src/peabot/strategy/open_drift.py`, config [`config/open_drift.yaml`](config/open_drift.yaml), qui
+hérite de `default.yaml` via `extends:`. Décision à l'ouverture US − 5 min (15h25), exécution à la
+barre suivante, sortie temporelle à l'ouverture + `hold_minutes`, stop de sécurité. Filtres
+facultatifs connus avant la décision : gap depuis la clôture précédente (qui intègre la nuit et le
+pré-marché, donc les news), mouvement de la dernière heure, VIX de la veille, jour de la semaine.
+Le scénario « vendre avant une baisse et racheter plus bas » suppose une position détenue la nuit
+(long uniquement, pas de vente à découvert) : il est évalué par `peabot open-effect` (section 3).
 
 ## Backtest, walk-forward, sensibilité
 
@@ -307,24 +330,28 @@ tests/                       pytest (calendrier, données, coûts, risque, backt
 
 ## Résultats actuels (novembre 2026)
 
-Données réelles yfinance 1 min, `PSP5.PA`, 18 séances du 02/11 au 25/11/2026, configuration par
-défaut. Rapports complets dans [`docs/results/2026-11/`](docs/results/2026-11/).
+### Sur 16 ans (2010 → 2026, proxy HistData 1 min, > 1 000 trades)
 
-| | Profil « Découverte » (défaut) | Profil « BoursoMarkets » |
-|---|---|---|
-| Trades | 14 | 14 |
-| P&L net | **−445,84 €** (−4,46 %) | **−354,03 €** (−3,54 %) |
-| dont frais de courtage | 388,19 € | 272,12 € |
-| P&L brut avant tous coûts | −23,30 € | −33,70 € |
-| Trades gagnants | 0 % | 7 % |
+Synthèse complète : [`docs/results/long-2010-2026/`](docs/results/long-2010-2026/README.md).
 
-* **La stratégie ne bat pas ses coûts** et n'a même **pas d'avantage brut** sur cet échantillon :
-  sans aucun frais ni spread, elle perd encore (−79 €).
-* Walk-forward (10 jours d'entraînement / 4 de test) : 4 trades hors échantillon, −129,64 €.
-* Elle « bat » le buy & hold et l'intraday naïf uniquement parce que le marché a baissé en novembre
-  et qu'elle était surtout en cash : **ce n'est pas un mérite**.
-* 14 trades ne sont **pas** statistiquement significatifs. Ni un bon ni un mauvais résultat sur une
-  telle période ne prouve quoi que ce soit.
+* **L'ouverture US ne monte pas plus souvent qu'elle ne baisse** : achat à 15h25, revente de +5 à
+  +115 min, 3 847 séances → 50 à 52 % de hausses, moyenne comprise entre −0,4 et +0,6 pb, jamais
+  significative.
+* **Achat avant l'ouverture (stratégie `open_drift`)** : 3 853 trades **sans aucun frais**
+  → +0,29 pb par trade (t = 0,52), soit zéro. Avec le barème utilisateur (≈ 0,89 % par aller-retour),
+  le compte est **ruiné à −99,7 %** après 1 405 trades.
+* **ORB** : 2 666 trades sans frais → +0,07 pb par trade ; avec les frais → −99,4 %.
+* **Vendre avant / racheter après** (sur position détenue) : hors échantillon −1,3 pb par trade
+  même sans frais.
+* Référence : **conserver PUST de 2010 à 2026 a fait +1 473 %**.
+
+Conclusion : avec ces frais, aucune stratégie intraday testée n'a d'avantage, et il faudrait un
+avantage brut ~10 à 20 fois supérieur au meilleur signal mesuré pour couvrir les coûts.
+
+### Sur un mois de vraies barres Yahoo (02/11 → 25/11/2026, ancien barème « Découverte »)
+
+ORB sur PSP5, 18 séances : 14 trades, P&L net −445,84 € dont 388,19 € de courtage, P&L brut −23,30 €
+([détail](docs/results/2026-11/)). Échantillon non significatif.
 
 ## Limites connues
 

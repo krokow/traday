@@ -47,12 +47,17 @@ instruments:
     boursomarkets_partner: false # À VÉRIFIER
 
 fees:
-  profile: decouverte
+  # Barème communiqué par l'utilisateur le 2026-11-28 (compte BoursoBank, Amundi PEA Nasdaq-100) :
+  # achat 0,30 % ; vente 1,99 € jusqu'à 500 €, puis 0,50 %.
+  profile: utilisateur
   pea_legal_cap_pct: 0.005      # plafond légal des frais de courtage en ligne sur PEA (0,5 %) — À VÉRIFIER
   spread_bps: 5.0               # spread bid/ask supposé (points de base) — À VÉRIFIER / mesurer en séance
   use_measured_spread: true     # si bid/ask disponibles, utiliser le spread mesuré
   slippage_bps: 2.0             # glissement supposé pour les ordres au marché / stop
   profiles:
+    utilisateur:
+      buy:  { pct: 0.003 }                                   # communiqué par l'utilisateur (PUST)
+      sell: { flat_up_to: 500.0, flat_fee: 1.99, pct: 0.005 } # communiqué par l'utilisateur
     decouverte:
       buy:  { fixed: 0.0, pct: 0.006, min_fee: 1.99 }  # À VÉRIFIER dans la brochure tarifaire BoursoBank
       sell: { fixed: 0.0, pct: 0.006, min_fee: 1.99 }  # À VÉRIFIER dans la brochure tarifaire BoursoBank
@@ -78,7 +83,7 @@ risk:
 
 strategy:
   name: opening_range_breakout
-  symbols: [PSP5.PA]
+  symbols: [PUST.PA]   # instrument dont le barème a été communiqué
   params:
     range_minutes: 15
     breakout_buffer_bps: 2.0
@@ -107,6 +112,9 @@ walkforward:
 
 paths:
   db: data/peabot.sqlite
+  proxy_db: data/proxy.sqlite
+  histdata: data/histdata
+  vix_csv: data/vix_daily.csv
   logs: logs
   state: state
   reports: reports

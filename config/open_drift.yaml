@@ -1,0 +1,25 @@
+# Stratégie de l'utilisateur : achat juste avant l'ouverture US, revente dans la poussée d'ouverture.
+extends: default.yaml
+
+window:
+  activity_start_offset_minutes: 75   # 14h15 (13h15 semaines décalées) : pré-marché observé
+  trading_start_offset_minutes: -10   # entrées autorisées dès 10 min avant l'ouverture US
+
+risk:
+  max_risk_per_trade_pct: 0.01        # stop à 1 % sur 50 % du capital => 0,5 % + frais
+  max_position_pct: 0.50
+
+strategy:
+  name: open_drift
+  symbols: [PUST.PA]
+  params:
+    entry_offset_minutes: -5   # décision 15h25, exécution à la barre suivante
+    hold_minutes: 30           # sortie décidée à 16h00
+    stop_pct: 0.01
+
+walkforward:
+  train_days: 250
+  test_days: 60
+  grid:
+    hold_minutes: [5, 15, 30, 60]
+    gap_max: [null, -0.003]

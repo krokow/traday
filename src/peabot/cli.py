@@ -47,6 +47,7 @@ def load_bars(
     synthetic: bool,
     start: date | None,
     end: date | None,
+    proxy: bool = False,
 ) -> tuple[dict[str, pd.DataFrame], str]:
     if synthetic:
         from peabot.data.synthetic import SyntheticProvider
@@ -57,7 +58,7 @@ def load_bars(
         a = datetime.combine(s, datetime.min.time(), tzinfo=PARIS)
         b = datetime.combine(e + timedelta(days=1), datetime.min.time(), tzinfo=PARIS)
         return {sym: prov.fetch_bars(sym, a, b) for sym in cfg.strategy.symbols}, SYNTH_NOTE
-    store = BarStore(cfg.paths.db)
+    store = BarStore(cfg.paths.proxy_db if proxy else cfg.paths.db)
     a2 = datetime.combine(start, datetime.min.time(), tzinfo=PARIS) if start else None
     b2 = (
         datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=PARIS)
@@ -66,11 +67,26 @@ def load_bars(
     )
     bars = {s: store.load(s, interval, a2, b2) for s in cfg.strategy.symbols}
     n = sum(len(df) for df in bars.values())
-    note = (
-        f"Données réelles enregistrées ({cfg.paths.db}, intervalle {interval}, {n} barres, "
-        "source yfinance non officielle)."
-    )
+    if proxy:
+        note = (
+            f"PROXY reconstruit (HistData 1 min : indice USD / EURUSD, {n} barres) — pas le prix "
+            "réel de l'ETF à Paris. Fidélité mesurée sur le mouvement 15h25→15h45 : voir "
+            "`peabot proxy-validate`."
+        )
+    else:
+        note = (
+            f"Données réelles enregistrées ({cfg.paths.db}, intervalle {interval}, {n} barres, "
+            "source yfinance non officielle)."
+        )
     return bars, note
+
+
+def load_vix(cfg: AppConfig) -> pd.Series | None:
+    p = Path(cfg.paths.vix_csv)
+    if not p.exists():
+        return None
+    df = pd.read_csv(p, index_col=0)
+    return pd.Series(df.iloc[:, 0].to_numpy(dtype="float64"), index=pd.DatetimeIndex(df.index))
 
 
 def _emit(text: str, out: str | None) -> None:
@@ -173,11 +189,11 @@ def cmd_backtest(cfg: AppConfig, args: argparse.Namespace) -> int:
     interval = args.interval or cfg.backtest.interval
     start = _parse_day(args.start or cfg.backtest.start)
     end = _parse_day(args.end or cfg.backtest.end)
-    bars, note = load_bars(cfg, interval, args.synthetic, start, end)
+    bars, note = load_bars(cfg, interval, args.synthetic, start, end, args.proxy)
     if all(df.empty for df in bars.values()):
         print("Aucune donnée. Lancez d'abord `peabot record` (ou utilisez --synthetic).")
         return 1
-    res = run_backtest(cfg, bars, interval=interval)
+    res = run_backtest(cfg, bars, interval=interval, keep_events=not args.proxy, vix=load_vix(cfg))
     days = [d for d in tradable_data_days(cfg, bars) if d.isoformat() not in res.skipped_days]
     txt = backtest_report(
         f"Backtest {cfg.strategy.name}",
@@ -205,9 +221,11 @@ def cmd_walkforward(cfg: AppConfig, args: argparse.Namespace) -> int:
 
     interval = args.interval or cfg.backtest.interval
     bars, note = load_bars(
-        cfg, interval, args.synthetic, _parse_day(args.start), _parse_day(args.end)
+        cfg, interval, args.synthetic, _parse_day(args.start), _parse_day(args.end), args.proxy
     )
-    wf = walk_forward(cfg, bars, args.train_days, args.test_days, interval=interval)
+    wf = walk_forward(
+        cfg, bars, args.train_days, args.test_days, interval=interval, vix=load_vix(cfg)
+    )
     _emit(walkforward_report(wf, benchmarks(cfg, bars, wf.oos_days), note), args.out)
     return 0
 
@@ -218,9 +236,12 @@ def cmd_sensitivity(cfg: AppConfig, args: argparse.Namespace) -> int:
 
     interval = args.interval or cfg.backtest.interval
     bars, note = load_bars(
-        cfg, interval, args.synthetic, _parse_day(args.start), _parse_day(args.end)
+        cfg, interval, args.synthetic, _parse_day(args.start), _parse_day(args.end), args.proxy
     )
-    _emit(sensitivity_report(sensitivity(cfg, bars, interval=interval), note), args.out)
+    _emit(
+        sensitivity_report(sensitivity(cfg, bars, interval=interval, vix=load_vix(cfg)), note),
+        args.out,
+    )
     return 0
 
 
@@ -417,6 +438,75 @@ def cmd_schedule(cfg: AppConfig, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_histdata_download(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.data.histdata import HistDataCache
+
+    c = HistDataCache(cfg.paths.histdata)
+    missing = c.download(
+        ["SPXUSD", "NSXUSD", "EURUSD"], args.start_year, datetime.now(PARIS).date()
+    )
+    print("Téléchargement terminé." if not missing else f"Fichiers manquants : {missing}")
+    _download_vix(cfg)
+    return 0 if not missing else 2
+
+
+def _download_vix(cfg: AppConfig) -> None:
+    try:
+        import yfinance as yf
+
+        v = yf.Ticker("^VIX").history(period="max", interval="1d")["Close"]
+    except Exception as exc:
+        print(f"VIX non téléchargé : {exc}")
+        return
+    v.index = pd.DatetimeIndex(v.index.date)
+    Path(cfg.paths.vix_csv).parent.mkdir(parents=True, exist_ok=True)
+    v.to_csv(cfg.paths.vix_csv)
+    print(f"VIX journalier : {len(v)} jours -> {cfg.paths.vix_csv}")
+
+
+def cmd_proxy_build(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.data.histdata import HistDataCache
+    from peabot.data.proxy import PROXY_MAP, build_proxy
+
+    c = HistDataCache(cfg.paths.histdata)
+    today = datetime.now(PARIS).date()
+    symbols = args.symbols or [s for s in PROXY_MAP if s in cfg.whitelist]
+    idx = {p: c.load(p, args.start_year, today) for p in {PROXY_MAP[s] for s in symbols}}
+    fx = c.load("EURUSD", args.start_year, today)
+    for r in build_proxy(idx, fx, BarStore(cfg.paths.proxy_db), symbols, BarStore(cfg.paths.db)):
+        print(f"{r.symbol}: {r.days} séances, {r.bars} barres, échelle {r.scale:.6g}")
+    return 0
+
+
+def cmd_proxy_validate(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.data.proxy import PROXY_MAP, validate_proxy
+
+    prox, real = BarStore(cfg.paths.proxy_db), BarStore(cfg.paths.db)
+    for s in PROXY_MAP:
+        v = validate_proxy(prox.load(s, "1m"), real.load(s, "1m"), s)
+        if v is None:
+            print(f"{s}: recouvrement insuffisant avec les vraies barres (lancez `peabot record`)")
+            continue
+        print(
+            f"{s}: {v.days} séances communes, corr. rendements 1 min {v.corr_1m:.3f}, "
+            f"corr. mouvement 15h25→15h45 {v.corr_open_move:.4f}, écart-type de l'écart "
+            f"{v.tracking_bps:.1f} pb, bêta {v.beta_open_move:.3f}"
+        )
+    return 0
+
+
+def cmd_open_effect(cfg: AppConfig, args: argparse.Namespace) -> int:
+    from peabot.research.report import open_effect_report
+
+    bars, note = load_bars(
+        cfg, "1m", False, _parse_day(args.start), _parse_day(args.end), not args.real
+    )
+    sym = cfg.strategy.symbols[0]
+    txt = open_effect_report(cfg, bars[sym], sym, load_vix(cfg), args.cost_bps, note)
+    _emit(txt, args.out)
+    return 0
+
+
 # --- parseur -------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -456,6 +546,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--end")
         sp.add_argument("--interval")
         sp.add_argument("--synthetic", action="store_true", help="données synthétiques (démo)")
+        sp.add_argument("--proxy", action="store_true", help="proxy long HistData (2010 →)")
         sp.add_argument("--out", help="fichier Markdown de sortie")
 
     b = sub.add_parser("backtest", help="backtest avec coûts réels")
@@ -505,6 +596,19 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--start")
     c.add_argument("--days", type=int, default=10)
 
+    hd = sub.add_parser("histdata-download", help="historique 1 min HistData (2010 →) + VIX")
+    hd.add_argument("--start-year", type=int, default=2010)
+    pb = sub.add_parser("proxy-build", help="construit le proxy EUR des ETF (SQLite)")
+    pb.add_argument("--start-year", type=int, default=2010)
+    pb.add_argument("--symbols", nargs="*")
+    sub.add_parser("proxy-validate", help="compare proxy et vraies barres Yahoo")
+    oe = sub.add_parser("open-effect", help="étude statistique de l'effet d'ouverture US")
+    oe.add_argument("--start")
+    oe.add_argument("--end")
+    oe.add_argument("--real", action="store_true", help="vraies barres Yahoo au lieu du proxy")
+    oe.add_argument("--cost-bps", type=float, nargs="*", help="coûts aller-retour à tester (pb)")
+    oe.add_argument("--out")
+
     sc = sub.add_parser("schedule", help="boucle permanente : séance quotidienne + enregistrement")
     sc.add_argument("--mode", choices=[m.value for m in Mode])
     sc.add_argument("--no-record", action="store_true")
@@ -528,6 +632,10 @@ COMMANDS = {
     "report": cmd_report,
     "calendar": cmd_calendar,
     "schedule": cmd_schedule,
+    "histdata-download": cmd_histdata_download,
+    "proxy-build": cmd_proxy_build,
+    "proxy-validate": cmd_proxy_validate,
+    "open-effect": cmd_open_effect,
 }
 
 

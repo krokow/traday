@@ -58,8 +58,11 @@ class CostModel:
         if notional <= 0:
             return Decimal("0")
         s = self._schedule(symbol, side, notional)
-        fee = Decimal(str(s.fixed)) + Decimal(str(s.pct)) * notional
-        fee = max(fee, Decimal(str(s.min_fee)))
+        if s.flat_up_to is not None and notional <= Decimal(str(s.flat_up_to)):
+            fee = Decimal(str(s.flat_fee))
+        else:
+            fee = Decimal(str(s.fixed)) + Decimal(str(s.pct)) * notional
+            fee = max(fee, Decimal(str(s.min_fee)))
         fee = money(fee * self.fee_multiplier)
         cap = (self.cap * notional).quantize(CENT, rounding=ROUND_DOWN)
         return min(fee, cap)
