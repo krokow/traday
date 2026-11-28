@@ -129,6 +129,25 @@ class TradingSession:
             return {}
         return {s: p.quantity for s, p in self.broker.get_positions().items()}
 
+    def positions_qty(self) -> dict[str, int]:
+        return self._positions()
+
+    def warmup(self, bar: Bar) -> None:
+        """Rejoue une barre passée dans la stratégie SANS exécution (reprise après redémarrage)."""
+        assert self.window is not None and self.day is not None
+        self.bars[bar.symbol].append(bar)
+        ctx = StrategyContext(
+            bar=bar,
+            bars=tuple(self.bars[bar.symbol]),
+            window=self.window,
+            interval=self.interval,
+            position_qty=self._positions().get(bar.symbol, 0),
+            entries_today=self.day.entries,
+            order_pending=True,  # aucun signal d'entrée pendant le préchauffage
+        )
+        self.strategy.on_bar(ctx)
+        self.strategy.diagnostics.clear()
+
     def equity(self) -> Decimal:
         if self.broker is None:
             return self._cash()

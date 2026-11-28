@@ -115,8 +115,8 @@ class OpeningRangeBreakout:
                 SignalAction.ENTER_LONG,
                 sym,
                 bar.ts + ctx.interval,
-                bar.close,
-                stop,
+                round(bar.close, 4),
+                round(stop, 4),
                 self.p.target_r,
                 f"cassure du haut de plage {st.high:.4f} (clôture {bar.close:.4f})",
             )
