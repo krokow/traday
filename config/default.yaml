@@ -1,0 +1,112 @@
+# Configuration par défaut de peabot.
+# Toutes les valeurs marquées « À VÉRIFIER » doivent être confirmées par l'utilisateur
+# (brochure tarifaire BoursoBank, fiche produit de l'émetteur, Euronext) avant tout usage.
+
+# dry_run (défaut) : calcule et journalise les décisions, n'exécute rien.
+# paper : exécutions simulées par PaperBroker. manual : affiche les ordres à passer à la main.
+mode: dry_run
+
+timezone: Europe/Paris
+
+calendar:
+  exchange: XPAR          # Euronext Paris
+  us_exchange: XNYS       # NYSE : sert à savoir si la séance US a lieu
+  us_open_local: "09:30"  # heure d'ouverture US en heure de New York (convertie, jamais codée en heure de Paris)
+  allow_half_days: false  # demi-séances (XPAR ou XNYS) : non tradées sauf confirmation explicite
+
+window:
+  # Heures exprimées en Europe/Paris. Le début du trading est dérivé de l'ouverture US.
+  activity_start_offset_minutes: 15   # démarrage du bot 15 min avant l'ouverture US (15h15 en temps normal)
+  trading_start_offset_minutes: 0     # trading autorisé à partir de l'ouverture US (15h30 / 14h30)
+  entry_cutoff: "17:20"               # plus aucune entrée après cette heure
+  force_exit: "17:25"                 # sortie forcée de toute position au plus tard
+  exchange_close_buffer_minutes: 5    # marge minimale avant la clôture Euronext (enchères de clôture)
+
+data:
+  provider: yahoo
+  interval: 1m
+  expected_delay_seconds: 900   # Yahoo déclare exchangeDataDelayedBy=15 min pour Paris (constaté le 2026-11-28)
+  poll_seconds: 20
+  max_consecutive_errors: 10
+
+instruments:
+  - symbol: PSP5.PA
+    name: Amundi PEA S&P 500 UCITS ETF Acc
+    isin: FR0011871128          # À VÉRIFIER sur la fiche Amundi / Euronext
+    pea_eligible: true          # À VÉRIFIER (fiche produit)
+    boursomarkets_partner: true # À VÉRIFIER (liste des produits partenaires BoursoBank)
+  - symbol: PUST.PA
+    name: Amundi PEA Nasdaq-100 UCITS ETF Acc
+    isin: FR0011871110          # À VÉRIFIER
+    pea_eligible: true          # À VÉRIFIER
+    boursomarkets_partner: true # À VÉRIFIER
+  - symbol: ESE.PA
+    name: BNP Paribas Easy S&P 500 UCITS ETF EUR C
+    isin: FR0011550185          # À VÉRIFIER
+    pea_eligible: true          # À VÉRIFIER
+    boursomarkets_partner: false # À VÉRIFIER
+
+fees:
+  profile: decouverte
+  pea_legal_cap_pct: 0.005      # plafond légal des frais de courtage en ligne sur PEA (0,5 %) — À VÉRIFIER
+  spread_bps: 5.0               # spread bid/ask supposé (points de base) — À VÉRIFIER / mesurer en séance
+  use_measured_spread: true     # si bid/ask disponibles, utiliser le spread mesuré
+  slippage_bps: 2.0             # glissement supposé pour les ordres au marché / stop
+  profiles:
+    decouverte:
+      buy:  { fixed: 0.0, pct: 0.006, min_fee: 1.99 }  # À VÉRIFIER dans la brochure tarifaire BoursoBank
+      sell: { fixed: 0.0, pct: 0.006, min_fee: 1.99 }  # À VÉRIFIER dans la brochure tarifaire BoursoBank
+    boursomarkets:
+      buy:  { fixed: 0.0, pct: 0.006, min_fee: 1.99 }  # produits NON partenaires — À VÉRIFIER
+      sell: { fixed: 0.0, pct: 0.006, min_fee: 1.99 }  # À VÉRIFIER dans la brochure tarifaire BoursoBank
+      buy_partner: { fixed: 0.0, pct: 0.0, min_fee: 0.0 }   # achat à 0 € sur partenaires — À VÉRIFIER (conditions, montant minimum)
+      partner_min_order_amount: 0.0                      # montant minimum pour l'achat à 0 € — À VÉRIFIER
+
+risk:
+  initial_capital: 10000.0
+  max_position_pct: 0.50        # notionnel max d'une position (% du capital du jour)
+  max_risk_per_trade_pct: 0.005 # perte max entre entrée et stop, frais inclus (% du capital)
+  max_daily_loss_pct: 0.01      # au-delà : blocage jusqu'au lendemain + sortie
+  max_trades_per_day: 1
+  max_open_positions: 1
+  max_spread_bps: 20.0
+  max_data_age_seconds: 180     # tolérance AU-DELÀ du retard attendu de la source
+  max_bar_jump_pct: 0.03        # variation barre-à-barre au-delà de laquelle les données sont jugées incohérentes
+  cash_buffer_pct: 0.005        # marge de sécurité sur le cash lors du dimensionnement
+  allow_overnight: false        # garder une position la nuit : désactivé par défaut
+  kill_file: KILL
+
+strategy:
+  name: opening_range_breakout
+  symbols: [PSP5.PA]
+  params:
+    range_minutes: 15
+    breakout_buffer_bps: 2.0
+    min_range_bps: 5.0          # filtre volatilité min (largeur de la plage)
+    max_range_bps: 150.0
+    min_range_bar_coverage: 0.5 # fraction minimale de barres présentes dans la plage
+    volume_mult: 0.0            # volume de la barre de cassure >= mult × volume moyen de la plage (0 = désactivé)
+    stop_mode: range_low        # range_low | percent
+    stop_pct: 0.004
+    stop_buffer_bps: 2.0
+    target_r: 1.5
+    max_entries_per_day: 1
+
+backtest:
+  interval: 1m
+  start: null
+  end: null
+  seed: 42
+
+walkforward:
+  train_days: 20
+  test_days: 5
+  grid:
+    range_minutes: [5, 15, 30]
+    target_r: [1.0, 1.5, 2.0]
+
+paths:
+  db: data/peabot.sqlite
+  logs: logs
+  state: state
+  reports: reports

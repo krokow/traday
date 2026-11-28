@@ -1,0 +1,7 @@
+# Dépendances d'exécution (toutes gratuites et open source)
+pandas>=2.1
+numpy>=1.26
+yfinance>=0.2.40
+pandas_market_calendars>=4.4
+pydantic>=2.5
+PyYAML>=6.0

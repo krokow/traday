@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# Secrets : jamais dans le dépôt
+.env
+.env.*
+# Données et état locaux
+data/
+logs/
+state/
+reports/
+site/
+KILL
