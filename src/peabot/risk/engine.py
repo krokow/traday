@@ -61,16 +61,18 @@ class RiskEngine:
         costs: CostModel,
         expected_delay_seconds: float = 0.0,
         kill_file: str | Path | None = None,
+        use_kill_file: bool = True,
     ) -> None:
         self.cfg = cfg
         self.whitelist = whitelist
         self.costs = costs
         self.expected_delay = expected_delay_seconds
         self.kill_path = Path(kill_file if kill_file is not None else cfg.kill_file)
+        self.use_kill_file = use_kill_file
 
     # --- kill switch -------------------------------------------------------------
     def kill_active(self) -> bool:
-        return self.kill_path.exists()
+        return self.use_kill_file and self.kill_path.exists()
 
     # --- données ----------------------------------------------------------------
     def data_problems(self, snap: MarketSnapshot | None, now: datetime) -> list[str]:

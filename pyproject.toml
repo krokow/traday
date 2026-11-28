@@ -47,6 +47,7 @@ strict = true
 mypy_path = "src"
 packages = ["peabot"]
 warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["yfinance.*", "pandas_market_calendars.*"]

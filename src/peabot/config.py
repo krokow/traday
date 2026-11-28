@@ -135,14 +135,14 @@ class AppConfig(_Strict):
     mode: Mode = Mode.DRY_RUN
     timezone: str = "Europe/Paris"
     calendar: CalendarConfig = CalendarConfig()
-    window: WindowConfig = WindowConfig()  # type: ignore[call-arg]
-    data: DataConfig = DataConfig()  # type: ignore[call-arg]
+    window: WindowConfig = WindowConfig()
+    data: DataConfig = DataConfig()
     instruments: list[Instrument]
     fees: FeesConfig
-    risk: RiskConfig = RiskConfig()  # type: ignore[call-arg]
+    risk: RiskConfig = RiskConfig()
     strategy: StrategyConfig = StrategyConfig()
     backtest: BacktestConfig = BacktestConfig()
-    walkforward: WalkForwardConfig = WalkForwardConfig()  # type: ignore[call-arg]
+    walkforward: WalkForwardConfig = WalkForwardConfig()
     paths: PathsConfig = PathsConfig()
 
     @field_validator("timezone")
