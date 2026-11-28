@@ -8,10 +8,10 @@ __pycache__/
 # Secrets : jamais dans le dépôt
 .env
 .env.*
-# Données et état locaux
-data/
-logs/
-state/
-reports/
-site/
-KILL
+# Données et état locaux (ancrés à la racine : ne pas ignorer src/peabot/data/)
+/data/
+/logs/
+/state/
+/reports/
+/site/
+/KILL
