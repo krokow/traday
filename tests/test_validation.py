@@ -73,6 +73,10 @@ def test_verdict_is_honest() -> None:
     v2 = " ".join(verdict(_m(10, 20, 5)))
     assert "trop petit" in v2 and "PAS une preuve" in v2
     assert "Aucun trade" in verdict(_m(0, 0, 0))[0]
+    from peabot.backtest.benchmarks import BenchResult
+
+    v3 = " ".join(verdict(_m(-10, 5, 50), [BenchResult("buy & hold", -50.0, -5.0, 1, 2.0)]))
+    assert "fait mieux que" in v3 and "pas un mérite" in v3
 
 
 def test_backtest_report_contains_costs_and_biases(

@@ -198,8 +198,15 @@ class TradingSession:
             mode="dry_run" if self.dry_run else type(self.broker).__name__,
         )
 
+    def _cancel_manual(self, now: datetime) -> None:
+        if isinstance(self.broker, ManualBroker):
+            for oid in list(self.broker.pending):
+                self.journal.event(now, "manual_cancel_requested", order_id=oid)
+                self.broker.cancel_order(oid)
+
     def end_day(self, now: datetime) -> DayResult:
         assert self.window is not None and self.day is not None
+        self._cancel_manual(now)
         if not self.cfg.risk.allow_overnight and self._positions():
             self.flatten(now, "fin de journée (filet de sécurité)")
         for p in self.pending:
@@ -285,6 +292,7 @@ class TradingSession:
         ):
             self.forced_exit_done = True
             self.pending = []
+            self._cancel_manual(now)
             if self._positions():
                 self.flatten(now, "sortie forcée (heure limite)")
 

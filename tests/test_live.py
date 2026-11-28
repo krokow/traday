@@ -212,3 +212,19 @@ def test_replay_provider_never_serves_future(cfg: AppConfig) -> None:
             "X", at(15, 0), at(18, 0)
         )
     _ = setbar
+
+
+def test_manual_unconfirmed_order_is_cancelled(cfg: AppConfig, tmp_path: Path) -> None:
+    msgs: list[str] = []
+
+    def capture(now: datetime) -> None:
+        b = runner.session.broker
+        assert isinstance(b, ManualBroker)
+        b.notify = msgs.append
+
+    runner, _ = make(cfg, tmp_path, Mode.MANUAL, hook=capture)
+    res = runner.run_day(DAY)
+    assert res is not None and res.trades == [] and runner.journal.fills == []
+    assert any("ACHAT" in m for m in msgs) and any("ANNULEZ" in m for m in msgs)
+    b = runner.session.broker
+    assert isinstance(b, ManualBroker) and not b.has_pending()

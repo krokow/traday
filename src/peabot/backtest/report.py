@@ -16,7 +16,7 @@ BIASES = [
     "**Surapprentissage** : les paramètres et la stratégie ont été choisis par un humain qui connaît "
     "l'historique récent ; le walk-forward limite mais n'élimine pas ce biais.",
     "**Survivorship / sélection** : les ETF étudiés ont été choisis aujourd'hui, a posteriori.",
-    "**Données limitées** : yfinance (non officiel) ne fournit que ~8 jours de 1 min ; minutes sans "
+    "**Données limitées** : yfinance (non officiel) ne fournit que ~30 jours de 1 min (8 jours par requête) ; minutes sans "
     "transaction absentes ; pas de carnet d'ordres ; données temps réel retardées (~15 min).",
     "**Exécution simulée** : spread supposé constant, pas de file d'attente, pas d'impact de marché, "
     "pas de rejet du courtier, pas de latence réelle. Le réel sera moins favorable.",
@@ -90,6 +90,11 @@ def verdict(m: Metrics, bench: Sequence[BenchResult] = ()) -> list[str]:
             continue
         rel = "fait mieux que" if m.net_pnl > b.net_pnl else "fait moins bien que"
         out.append(f"La stratégie {rel} le benchmark « {b.name} » ({_f(b.net_pnl, 2, ' €')}).")
+        if m.net_pnl > b.net_pnl and b.net_pnl < 0:
+            out.append(
+                f"Attention : « {b.name} » est négatif sur la période. Le battre en restant "
+                "surtout en cash n'est pas un mérite de la stratégie."
+            )
     return out
 
 

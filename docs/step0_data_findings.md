@@ -20,14 +20,14 @@ l'éligibilité PEA et le statut « partenaire » BoursoBank.
 
 | Intervalle | Profondeur obtenue | Remarque |
 |---|---|---|
-| 1m | ~8 jours calendaires (18/11 → 27/11) | erreur explicite au-delà : « Only 8 days worth of 1m » |
+| 1m | ~8 jours calendaires **par requête** (18/11 → 27/11) | erreur explicite au-delà : « Only 8 days worth of 1m » ; en découpant en requêtes de 7 jours on remonte à ~30 jours (02/11 → 27/11 obtenu) |
 | 2m | ~40 jours (depuis 19/10) | |
 | 5m / 15m | ~60 jours (depuis 07/09) | |
 | 1h | ~2 ans (depuis 01/2024) | |
 | 1d | depuis 2013/2014 | |
 
-Conséquence : **l'historique 1 min doit être enregistré soi-même chaque jour** (`peabot record`),
-idéalement tous les jours ouvrés ; un oubli de plus de ~7 jours ouvrés est irrécupérable.
+Conséquence : **l'historique 1 min doit être enregistré soi-même** (`peabot record`, qui relit par
+défaut les 14 derniers jours) ; au-delà d'environ 30 jours, les barres 1 min sont perdues.
 
 ## Qualité des barres 1 min
 
